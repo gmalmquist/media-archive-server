@@ -1,0 +1,24 @@
+{
+  "port": 8225,
+  "dl_bin": "/usr/local/bin/yt-dlp",
+  "media_folder": "/home/gwen/nas/Shared/Public/socialmedia",
+  "media_baseurl": "https://share.gwen.run/socialmedia",
+  "music_domains": [
+    "music.youtube.com",
+    "bandcamp.com"
+  ],
+  "no_subs": [
+    "music.youtube.com",
+    "tiktok.com",
+    "bandcamp.com"
+  ],
+  "cookie_jar": "/home/gwen/snas/Downloads/cookie-jar",
+  "cookie_map": {
+    "youtube.com": "yt",
+    "instagram.com": "insta",
+    "tiktok.com": "tk",
+    "beacon.tv": "beacon",
+    "nebula.tv": "nebula",
+    "dropout.tv": "dropout"
+  }
+}

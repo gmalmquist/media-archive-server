@@ -1,0 +1,12 @@
+/.appdata
+/credentials.json
+/archivemedia
+/main
+/test-*.sh
+*.out
+*.swp
+*.swo
+*.db
+*.dat
+*.secret
+

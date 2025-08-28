@@ -1,0 +1,53 @@
+h1 {
+  margin: 0;
+  padding: 0;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+
+  margin: 2rem;
+}
+
+.form > * + * {
+  margin-top: 1rem;
+}
+
+.field {
+  flex-grow: 1;
+  
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+}
+
+.field > * + * {
+  margin-top: 0.125rem;
+}
+
+.field label {
+  font-weight: bold;
+  opacity: 0.5;
+}
+
+input, button {
+  padding: 0.25rem 0.5rem;
+}
+
+.success, .error {
+  padding: 0.5rem;
+}
+
+.success {
+  background-color: rgb(230, 255, 230);
+}
+.error {
+  background-color: rgb(230, 255, 230);
+}
+.hidden {
+  display: none;
+}
