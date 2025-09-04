@@ -16,6 +16,7 @@ import (
   "os"
   "os/exec"
   "path/filepath"
+  "slices"
   "strings"
   "sync"
   "time"
@@ -32,6 +33,8 @@ type Config struct {
   CookieMap map[string]string `json:"cookie_map"`
   MusicDomains []string `json:"music_domains"`
   NoSubs []string `json:"no_subs"`
+  KeepQueryArgs map[string][]string `json:"keep_query_args"`
+  StripQueryArgs map[string][]string `json:"strip_query_args"`
 }
 
 type ActiveDownload struct {
@@ -56,31 +59,16 @@ func isDomain(d string, domain string) bool {
   return d == domain || strings.HasSuffix(d, "." + domain)
 }
 
-func (conf *Config) DownloadCommand(u *url.URL) *DLC {
-  cmd := exec.Command(
-    conf.DownloadBinary,
-  )
-  dlc := &DLC{
-    Cmd: cmd,
-  }
-  domain := u.Hostname()
-
-  subs := true
-  for _, d := range conf.NoSubs {
+func isAnyDomain(domain string, domains []string) bool {
+  for _, d := range domains {
     if isDomain(domain, d) {
-      subs = false
-      break
+      return true
     }
   }
-  if subs {
-    cmd.Args = append(cmd.Args,
-      "--write-subs",
-      "--sub-langs",
-      "all",
-      "--embed-subs",
-    )
-  }
+  return false
+}
 
+func (conf *Config) CookieFilepath(domain string, requireExists bool) string {
   cookie_file, ok := conf.CookieMap[domain]
   if !ok {
     cookie_file = domain
@@ -94,17 +82,43 @@ func (conf *Config) DownloadCommand(u *url.URL) *DLC {
 
   if cookie_file != "" {
     cookie_path := filepath.Join(conf.CookieJar, cookie_file)
+    if !requireExists {
+      return cookie_path
+    }
     if _, err := os.Stat(cookie_path); err == nil {
-      dlc.Cookies = cookie_path
-      cmd.Args = append(cmd.Args, "--cookies", "cookies.txt")
+      return cookie_path
     }
   }
 
-  for _, d := range conf.MusicDomains {
-    if isDomain(domain, d) {
-      cmd.Args = append(cmd.Args, "-x", "--audio-format", "mp3")
-      break
-    }
+  return ""
+}
+
+func (conf *Config) DownloadCommand(u *url.URL) *DLC {
+  cmd := exec.Command(
+    conf.DownloadBinary,
+  )
+  dlc := &DLC{
+    Cmd: cmd,
+  }
+  domain := u.Hostname()
+
+  if !isAnyDomain(domain, conf.NoSubs) {
+    cmd.Args = append(cmd.Args,
+      "--write-subs",
+      "--sub-langs",
+      "all",
+      "--embed-subs",
+    )
+  }
+
+  cookie_path := conf.CookieFilepath(domain, true)
+  if cookie_path != "" {
+    dlc.Cookies = cookie_path
+    cmd.Args = append(cmd.Args, "--cookies", "cookies.txt")
+  }
+
+  if isAnyDomain(domain, conf.MusicDomains) {
+    cmd.Args = append(cmd.Args, "-x", "--audio-format", "mp3")
   }
 
   cmd.Args = append(cmd.Args, u.String())
@@ -265,6 +279,66 @@ func Serve() error {
     }, w)
   })
 
+  http.HandleFunc("POST /cookies", func(w http.ResponseWriter, r *http.Request) {
+    err := r.ParseMultipartForm(10 << 20)
+    if err != nil {
+      storeutil.ReplyErr(400, fmt.Sprintf("couldn't read form: %v", err), w)
+      return
+    }
+
+    u, err := url.Parse(r.FormValue("url"))
+    if err != nil {
+      storeutil.ReplyErr(400, fmt.Sprintf("bad url %v", err), w)
+      return
+    }
+
+    domain := u.Hostname()
+    if domain == "" {
+      storeutil.ReplyErr(400, "bad url", w)
+      return
+    }
+
+    cookie_path := config.CookieFilepath(domain, false)
+    if cookie_path == "" {
+      storeutil.ReplyErr(400, "no cookie path for given domain", w)
+      return
+    }
+
+    file, _, err := r.FormFile("cookies")
+    if err != nil {
+      storeutil.ReplyErr(400, fmt.Sprintf("couldn't read cookies: %v", err), w)
+      return
+    }
+    defer file.Close()
+
+    tdir, err := os.MkdirTemp("", "cooksdir")
+    if err != nil {
+      storeutil.ReplyErr(500, err, w)
+      return
+    }
+    defer os.RemoveAll(tdir)
+
+    path := filepath.Join(tdir, "cookies.txt")
+    tf, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+    if err != nil {
+        storeutil.ReplyErr(500, err, w)
+        return
+    }
+    io.Copy(tf, file)
+    tf.Close()
+
+    tfr, err := os.Open(path)
+    if err != nil {
+        storeutil.ReplyErr(500, err, w)
+        return
+    }
+    defer tfr.Close()
+
+    out, err := os.Create(cookie_path)
+    defer out.Close()
+    io.Copy(out, tfr)
+  })
+
   http.HandleFunc("POST /archive", func(w http.ResponseWriter, r *http.Request) {
     addAccessControl(w, r)
 
@@ -286,9 +360,45 @@ func Serve() error {
       return
     }
 
-    if u.Hostname() == "" {
+    domain := u.Hostname()
+    if domain == "" {
       storeutil.ReplyErr(400, "bad url", w)
       return
+    }
+    
+    keepQuery := false
+    for keepd, args := range config.KeepQueryArgs {
+      if isDomain(domain, keepd) {
+        keepQuery = true
+        if len(args) > 0 {
+          keys := []string{}
+          q := u.Query()
+          for k, _ := range q {
+            keys = append(keys, k)
+          }
+          for _, k := range keys {
+            if !slices.Contains(args, k) {
+              q.Del(k)
+            }
+          }
+          u.RawQuery = q.Encode()
+        }
+        break
+      }
+    }
+
+    if keepQuery {
+      for stripd, args := range config.StripQueryArgs {
+        if isDomain(domain, stripd) {
+          q := u.Query()
+          for _, k := range args {
+            q.Del(k)
+          }
+          u.RawQuery = q.Encode()
+        }
+      }
+    } else {
+      u.RawQuery = ""
     }
 
     download := &ActiveDownload{

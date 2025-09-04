@@ -35,6 +35,28 @@ function reportDownload(dl) {
   `;
 }
 
+async function uploadCookies() {
+  const url = document.querySelector('[data-drop="url"]').value;
+  const e = document.getElementById('cookies');
+  if (isNone(e.files) || e.files.length === 0) {
+    return;
+  }
+  const form = new FormData();
+  form.append('url', url);
+  for (const f of e.files) {
+    form.append(e.getAttribute('name'), f);
+  }
+  const response = await fetch('cookies', {
+    method: 'POST',
+    body: form,
+  });
+  if (!response.ok) {
+    console.log(await response.text());
+    return;
+  }
+  console.log(await response.text());
+}
+
 const state = {
   download: null,
   interval: null,
@@ -70,6 +92,7 @@ state.refresh = (async function refresh() {
 
 async function archive() {
   const url = document.querySelector('[data-drop="url"]').value;
+  await uploadCookies();
   const response = await fetch('archive', {
     method: 'POST',
     body: JSON.stringify({

@@ -10,8 +10,15 @@
   "no_subs": [
     "music.youtube.com",
     "tiktok.com",
+    "beacon.tv",
     "bandcamp.com"
   ],
+  "keep_query_args": {
+    "youtube.com": []
+  },
+  "strip_query_args": {
+    "youtube.com": ["si"]
+  },
   "cookie_jar": "/home/gwen/snas/Downloads/cookie-jar",
   "cookie_map": {
     "youtube.com": "yt",

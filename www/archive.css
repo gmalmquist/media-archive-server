@@ -1,4 +1,4 @@
-h1 {
+hr {
   margin: 0;
   padding: 0;
 }
@@ -46,7 +46,7 @@ input, button {
   background-color: rgb(230, 255, 230);
 }
 .error {
-  background-color: rgb(230, 255, 230);
+  background-color: rgb(255, 230, 230);
 }
 .hidden {
   display: none;
